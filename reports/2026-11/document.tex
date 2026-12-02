@@ -1,0 +1,160 @@
+\maketitle
+%\thispagestyle{fancy}
+\section*{Overview}
+
+\begin{enumerate}
+  \item \emph{Protocol risk.} Developed selection methodology for forecasting methods using statistical tests. Conducted extended search for evidence of price effect on node count — found none.
+
+  The monthly forecast report, forecasting method descriptions, and selection methodology is bundled with this release.
+
+  \item \emph{Storage pricing and token design.} Pitched first iteration of end-to-end solution for price stabilisation, combining app-layer proposals from within the Research team with our own proposals for the protocol layer.
+
+  \item \emph{Migration.} Our recommended client changes for \href{https://github.com/awmacpherson/SWIPs/blob/SWIP-74/SWIPs/SWIP-74.md}{SWIP-74} have been \href{https://github.com/ethersphere/bee/pull/5713}{merged}.
+\end{enumerate}
+
+\section*{Project management}
+
+\subsection*{Ongoing}
+
+\begin{itemize}
+  \item Protocol risk: Develop risk model for supply-side stability under protocol changes.
+  \item Hardening consensus: analyse weaknesses, evaluate threat level, list mitigations.
+  \item Pricing: Build alignment around risks and costs of storage pricing improvement proposals. 
+\end{itemize}
+
+\subsection*{Backlog}
+\begin{itemize}
+  \item Negative incentives: explore and evaluate solutions.
+  \item Big nodes: Establish framework for converting findings into contributions back into mainline bee.
+\end{itemize}
+
+\newpage
+\section*{Current work}
+
+\subsection*{Protocol risk}
+
+This month we focussed on developing a framework to assess the quality forecasting methods and select forecasts, and to extend the search for an observable effect of price on operator behaviour.
+
+\paragraph{Forecasting and risk}
+%
+The primary goal of forecasting is to estimate the probability of service failures, especially durability.
+%
+This includes forecasting under the current protocol rules and environment and under counterfactual protocol rules or stress scenarios.
+%
+We are particularly interested in estimating the service quality in the case that not-for-profit nodes such as those operated by the Foundation fail or censor.
+
+\paragraph{Forecast assessment and selection}
+%
+With several models already under consideration and no ``obvious'' winner, we needed a methodology to identify models that offer a statistically significant improvement over a baseline.
+%
+We settled on the method of scoring via \href{https://en.wikipedia.org/wiki/Scoring_rule}{strictly proper scoring rules}, starting with the following:
+%
+\begin{itemize}
+  \item Quantile scores at p10, p20 — optimising for methods that give accurate estimates of low quantiles at the 30-day horizon.
+  \item Continuous ranked probability score (CRPS) — optimising for methods that give accurate estimates at all quantiles, evenly weighted.
+  \item CRPS of falls — CRPS applied to the forecast variable $X^-_t := \min\{X_0,X_t\}$, optimising for methods that accurately estimate quantiles of drawdowns.
+\end{itemize}
+%
+Statistical significance of any difference in scores is measured using \href{https://www.jstor.org/stable/4123083}{Giacomini-White tests} .
+%
+With pure resampling as a baseline, none of our models yet show significant improvement over the baseline on any of the four scores.
+%
+For details, see the bundled forecast report.
+
+\paragraph{Effect of pricing on operator behaviour}
+%
+Part of the principle of the price finding mechanism is that the supply curve is upward sloping, meaning that higher prices attract more suppliers and vice versa.
+%
+To design and calibrate improvements to the pricing system, we need to be able to quantify that effect.
+%
+For example, we would like to get some idea of when a price is too low to attract sufficient supply, and how quickly supply will react in this case to a price update.
+
+As a first line of inquiry, we investigate the gross effect of pricing on changes in node count. 
+%
+We control for consumption, which we believe is currently inelastic.
+%
+By the relation
+%
+\[
+  (\text{Node Count}) \cdot (\text{Revenue per Node}) = (\text{Unit Price}) \cdot (\text{Consumption})
+\]
+%
+the signal whose effect we want to measure is revenue per node (RPN).
+
+Exploring the model space across various lags, smoothings, and losses, we were not able to find support for the hypothesis
+%
+\begin{quote}
+  \emph{More nodes tend to arrive when trailing revenue per node is higher.}
+\end{quote}
+%
+In fact, under our methodology for model selection, a pure AR(1) model for node count was significantly better than an ARX(1) model with exogenous RPN input at nearly all imputed node counts and forecast horizons.
+%
+The RPN signal is too noisy to be informative for changes in gross node count.
+
+\paragraph{Take-homes for protocol design.} This negative finding is good news for our work on price stabilisation: it shows that the small day-to-day changes in pricing applied by the existing price quoting system has no detectable influence on node supply, hence on QoS.
+%
+We can replace it with a system that adjusts pricing much less frequently with no impact on service quality.
+
+We still expect that pricing matters at extremes, but our methods were not able to detect these effects.
+%
+We'll continue to search for effects of pricing on operator behaviour using other methods.
+
+\subsection*{Pricing}
+%
+Last month, we established a layered framework for market architecture to study how protocol and application layers combine to deliver pricing to users.
+%
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.5\textwidth]{price-layers}
+  \caption{Layered market architecture.}
+\end{figure}
+
+\paragraph{App-layer strategies}
+This month, we applied this framework to illustrate how a simple pricing strategy feeds through to effects on users.
+%
+\begin{boxout}{App-layer strategy: 30-day TTL @ daily spot + premium}
+\begin{itemize}
+  \item Offer guarantees of 30-day TTL at USD-denominated spot price at time of purchase plus a fixed premium.
+  \item Deliver 30-day TTL batches by automating daily topups to $\min\{7,32-t\}$ where $t$ counts days into the contract.
+  %
+  This method guarantees delivery even under simultaneous worst case price increase and 4 consecutive days of automation failure.
+  \item Maintain an operating cash reserve entirely in BZZ. Convert revenue into BZZ at time of receipt.
+\end{itemize}
+\end{boxout}
+%
+This simplistic version does not include rules for throttling sales when demand outstrips the reserve's capacity to cover risk, or for rolling contracts.
+
+It is quite easy to tune this strategy so that it remains solvent in backtests over the past two years of protocol-layer pricing.
+%
+However, the strategy only insulates users from intra-month price variation, passing on all month-on-month changes.
+%
+With a median absolute change of 28\% and worst case increase of nearly +140\%, this doesn't get Swarm very far along the road to a comfortable SaaS-like pricing experience.
+
+
+
+\begin{boxout}{App-layer strategy: monthly TTL @ stabilised price}
+  \begin{itemize}
+    \item Maintain stabilised quote price that remains constant in USD terms unless a change is triggered by funding ratio or cost threshold criteria.
+    \item Delivery strategy as in spot plan.
+    \item Maintain an operating cash reserve entirely in BZZ. Launch with 6 months of estimated runway costs held in reserve. Reckon funding ratio against 3 months of estimated runway costs.
+  \end{itemize}
+  \end{boxout}
+
+Fine-tuning this strategy against synthetic data, we set parameters that then scored well for solvency in backtests.
+
+\begin{itemize}
+  \item The strategy was able to keep prices constant in nearly all backtested months, with only 3 of 24 seeing month-on-month price increases.
+  \item However, it could not completely insulate users from occasional large price swings, with the largest in backtest being +89\%.
+  \item The average monthly quote was substantially higher than the spot strategy — around 70\% higher, at \$0.24 per GiB.
+\end{itemize}
+
+\paragraph{Protocol-layer improvements}
+%
+An app-layer strategy optimised for price stability cannot completely insulate users from large price swings at the protocol layer.
+%
+Moreover, the price of insulating users from constant price changes is a significant average premium.
+%
+Reducing overall prices and cutting down further on huge price swings will require changes at the protocol layer.
+
+We are developing a simulation framework to assess how price oracle changes impact price stabilised app-layer strategies.
